@@ -1,0 +1,58 @@
+# Speedscale Docker Compose overlay
+# Usage: docker compose -f docker-compose.yml -f docker-compose.speedscale.yml up -d
+#
+# Adds Speedscale goproxy to capture inter-service and external API traffic.
+# Each service routes only its EXTERNAL API calls through goproxy (SOCKS5 on :4140).
+# Internal service-to-service calls are NOT proxied (direct Docker DNS).
+#
+# Prerequisites:
+#   1. Sign up at https://app.speedscale.com (30-day free trial)
+#   2. Copy .env.example to .env and set SPEEDSCALE_API_KEY
+#   3. Run: docker compose -f docker-compose.yml -f docker-compose.speedscale.yml up -d
+
+networks:
+  ecommerce:
+    driver: bridge
+
+services:
+  # Speedscale goproxy - captures all proxied traffic and uploads to cloud
+  goproxy:
+    image: gcr.io/speedscale/goproxy:latest
+    environment:
+      - SPEEDSCALE_API_KEY=${SPEEDSCALE_API_KEY}
+      - APP_LABEL=${SPEEDSCALE_APP_LABEL:-ecommerce-demo}
+      - CLUSTER_NAME=${SPEEDSCALE_CLUSTER:-local-docker}
+      - TLS_OUT_UNWRAP=true
+    ports:
+      - "4140:4140"   # SOCKS5 outbound proxy
+      - "4143:4143"   # HTTP reverse proxy (inbound)
+      - "4141:4141"   # Admin/metrics
+    networks:
+      - ecommerce
+    restart: unless-stopped
+
+  # api-gateway only calls internal services — no proxy needed
+  api-gateway:
+    depends_on:
+      - goproxy
+
+  # order-service calls external payment + shipping APIs via SPEEDSCALE_PROXY
+  order-service:
+    environment:
+      - SPEEDSCALE_PROXY=socks5://goproxy:4140
+    depends_on:
+      - goproxy
+
+  # product-service calls external currency API via SPEEDSCALE_PROXY
+  product-service:
+    environment:
+      - SPEEDSCALE_PROXY=socks5://goproxy:4140
+    depends_on:
+      - goproxy
+
+  # user-service calls external identity API via SPEEDSCALE_PROXY
+  user-service:
+    environment:
+      - SPEEDSCALE_PROXY=socks5://goproxy:4140
+    depends_on:
+      - goproxy

@@ -1,0 +1,89 @@
+networks:
+  ecommerce:
+    driver: bridge
+
+services:
+  api-gateway:
+    build: ./services/api-gateway
+    ports:
+      - "8090:8080"
+    environment:
+      - PORT=8080
+      - ORDER_SERVICE_URL=http://order-service:3001
+      - PRODUCT_SERVICE_URL=http://product-service:3002
+      - USER_SERVICE_URL=http://user-service:3003
+    depends_on:
+      - order-service
+      - product-service
+      - user-service
+    networks:
+      - ecommerce
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  order-service:
+    build: ./services/order-service
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - PRODUCT_SERVICE_URL=http://product-service:3002
+      - USER_SERVICE_URL=http://user-service:3003
+      # External "payment gateway" - routed through Speedscale proxy when overlay active
+      - PAYMENT_API_URL=https://httpbin.org/post
+      # External "shipping API"
+      - SHIPPING_API_URL=https://api.open-meteo.com/v1/forecast
+    networks:
+      - ecommerce
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  product-service:
+    build: ./services/product-service
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      # External "currency/pricing API"
+      - CURRENCY_API_URL=https://open.er-api.com/v6/latest/USD
+    networks:
+      - ecommerce
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  user-service:
+    build: ./services/user-service
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+      # External "identity/enrichment API"
+      - IDENTITY_API_URL=https://jsonplaceholder.typicode.com/users
+    networks:
+      - ecommerce
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  traffic-gen:
+    build: ./traffic-gen
+    environment:
+      - GATEWAY_URL=http://api-gateway:8080
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - ecommerce
+    profiles:
+      - generate

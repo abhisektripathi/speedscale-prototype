@@ -1,0 +1,12 @@
+{
+  "name": "traffic-gen",
+  "version": "1.0.0",
+  "description": "Realistic traffic generator for Speedscale demo",
+  "main": "generate.js",
+  "scripts": {
+    "start": "node generate.js"
+  },
+  "dependencies": {
+    "axios": "^1.6.0"
+  }
+}

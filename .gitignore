@@ -1,0 +1,27 @@
+# Secrets
+.env
+
+# Speedscale local recordings (10k+ files, not needed in repo)
+proxymock/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Go
+*.test
+
+# macOS
+.DS_Store
+
+# Editors
+.idea/
+.vscode/
+*.swp
