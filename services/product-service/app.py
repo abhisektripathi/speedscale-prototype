@@ -8,6 +8,7 @@ app = Flask(__name__)
 
 PORT = int(os.getenv("PORT", 3002))
 CURRENCY_API_URL = os.getenv("CURRENCY_API_URL", "https://open.er-api.com/v6/latest/USD")
+SERVICE_API_KEY = os.getenv("SERVICE_API_KEY", "svc-internal-ecommerce-2026")
 
 # In-memory product catalog
 PRODUCTS = {
@@ -99,6 +100,14 @@ def get_exchange_rates():
         app.logger.warning(f"Currency API unavailable: {e}")
         # Fallback rates
         return {"EUR": 0.92, "GBP": 0.79, "JPY": 149.5, "CAD": 1.36, "AUD": 1.53}
+
+
+@app.before_request
+def require_service_token():
+    if request.path == "/health":
+        return
+    if request.headers.get("X-Service-Token") != SERVICE_API_KEY:
+        return jsonify({"error": "Invalid service token"}), 401
 
 
 @app.route("/health")

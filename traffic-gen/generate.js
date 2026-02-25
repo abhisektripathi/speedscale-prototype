@@ -27,9 +27,10 @@ const client = axios.create({ baseURL: BASE_URL, timeout: 15000, validateStatus:
 // ─── State ────────────────────────────────────────────────────────────────────
 
 const state = {
-  users: [],       // registered users
-  tokens: {},      // userId -> accessToken
-  orders: [],      // created order IDs
+  users: [],        // registered users
+  tokens: {},       // userId -> accessToken
+  orders: [],       // created order IDs
+  aliceToken: null, // enterprise token for admin journeys
   requests: 0,
   errors: 0,
   latencies: [],
@@ -86,7 +87,7 @@ async function journeyRegisterAndBrowse() {
       zip: String(randInt(10000, 99999)),
       country: 'US',
     },
-    tier: rand(['free', 'free', 'free', 'pro']), // weighted towards free
+    tier: 'pro',
   });
 
   if (reg.status !== 201) return;
@@ -95,23 +96,25 @@ async function journeyRegisterAndBrowse() {
 
   // Login
   const login = await call('POST', '/auth/login', { email, password: 'demo-password' });
+  let token = null;
   if (login.status === 200) {
     state.tokens[user.id] = login.data.accessToken;
+    token = login.data.accessToken;
   }
 
   await sleep(randInt(200, 500));
 
-  // Browse catalog
-  await call('GET', '/catalog');
+  // Browse catalog (requires auth)
+  await call('GET', '/catalog', null, token);
   await sleep(randInt(100, 300));
-  await call('GET', '/products?in_stock=true');
+  await call('GET', '/products?in_stock=true', null, token);
   await sleep(randInt(100, 300));
 
   // Check specific product
   const products = ['prod-001', 'prod-002', 'prod-003', 'prod-004', 'prod-005'];
-  await call('GET', `/products/${rand(products)}`);
+  await call('GET', `/products/${rand(products)}`, null, token);
   await sleep(randInt(50, 200));
-  await call('GET', `/products/${rand(products)}/price`);
+  await call('GET', `/products/${rand(products)}/price`, null, token);
 }
 
 async function journeyPlaceOrder() {
@@ -124,7 +127,7 @@ async function journeyPlaceOrder() {
   const token = state.tokens[user.id];
 
   // Browse first
-  await call('GET', '/products?category=' + rand(['electronics', 'peripherals', 'accessories']));
+  await call('GET', '/products?category=' + rand(['electronics', 'peripherals', 'accessories']), null, token);
   await sleep(randInt(200, 600));
 
   // Place order with 1-3 items
@@ -155,32 +158,39 @@ async function journeyPlaceOrder() {
       await call('PATCH', `/orders/${orderResp.data.id}/status`, { status: 'shipped' }, token);
     }
   }
-
-  // View dashboard
-  await call('GET', `/dashboard/${user.id}`, null, token);
 }
 
 async function journeyBrowseAndCancel() {
   if (state.orders.length === 0) return;
+  if (state.users.length === 0) return;
 
   const user = rand(state.users);
   const token = state.tokens[user.id];
 
-  // Browse orders
-  await call('GET', `/orders?userId=${user.id}`, null, token);
+  // Browse a specific order by ID (pro endpoint)
+  const orderId = rand(state.orders);
+  await call('GET', `/orders/${orderId}`, null, token);
   await sleep(randInt(200, 500));
 
-  // Cancel a random order
-  const orderId = rand(state.orders);
+  // Cancel the order
   await call('DELETE', `/orders/${orderId}`, null, token);
 }
 
 async function journeyAdminCheck() {
-  // Simulate admin/monitoring traffic
+  // Health check — no auth required
   await call('GET', '/health');
-  await call('GET', '/orders/stats/summary');
-  await call('GET', '/products/categories');
-  await call('GET', '/catalog?currency=' + rand(['EUR', 'GBP', 'JPY']));
+
+  // Login as alice (enterprise) for admin/enterprise endpoints
+  const aliceLogin = await call('POST', '/auth/login', { email: 'alice@example.com', password: 'demo-password' });
+  if (aliceLogin.status === 200) {
+    state.aliceToken = aliceLogin.data.accessToken;
+  }
+  const aliceToken = state.aliceToken;
+
+  await call('GET', '/orders/stats/summary', null, aliceToken);
+  await call('GET', '/products/categories', null, aliceToken);
+  await call('GET', '/catalog?currency=' + rand(['EUR', 'GBP', 'JPY']), null, aliceToken);
+  await call('GET', '/dashboard/usr_demo001', null, aliceToken);
 }
 
 async function journeyTokenRefresh() {

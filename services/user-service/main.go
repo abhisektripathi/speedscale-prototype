@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -43,6 +46,20 @@ type TokenPair struct {
 	UserID       string `json:"userId"`
 }
 
+// ─── Auth config ─────────────────────────────────────────────────────────────
+
+var (
+	jwtSecret     = getenvDefault("JWT_SECRET", "speedscale-demo-jwt-secret-32chars")
+	serviceAPIKey = getenvDefault("SERVICE_API_KEY", "svc-internal-ecommerce-2026")
+)
+
+func getenvDefault(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
 // ─── In-memory store ─────────────────────────────────────────────────────────
 
 type Store struct {
@@ -74,6 +91,43 @@ func generateToken() string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+func generateJWT(userID, email, tier string) (string, error) {
+	now := time.Now().Unix()
+
+	headerJSON, _ := json.Marshal(map[string]string{"alg": "HS256", "typ": "JWT"})
+	payloadJSON, _ := json.Marshal(map[string]any{
+		"sub":   userID,
+		"email": email,
+		"tier":  tier,
+		"iat":   now,
+		"exp":   now + 300,
+	})
+
+	header := base64.RawURLEncoding.EncodeToString(headerJSON)
+	payload := base64.RawURLEncoding.EncodeToString(payloadJSON)
+	signingInput := header + "." + payload
+
+	mac := hmac.New(sha256.New, []byte(jwtSecret))
+	mac.Write([]byte(signingInput))
+	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+
+	return signingInput + "." + sig, nil
+}
+
+func validateServiceToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Header.Get("X-Service-Token") != serviceAPIKey {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid service token"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -282,7 +336,12 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		enrichUserProfile(input.Email)
 	}()
 
-	accessToken := generateToken()
+	user := store.users[userID]
+	accessToken, err := generateJWT(user.ID, user.Email, user.Tier)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "token generation failed"})
+		return
+	}
 	refreshToken := generateToken()
 	store.refreshTokens[refreshToken] = userID
 
@@ -313,7 +372,12 @@ func refreshHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	delete(store.refreshTokens, input.RefreshToken)
-	newAccess := generateToken()
+	user := store.users[userID]
+	newAccess, err := generateJWT(user.ID, user.Email, user.Tier)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "token generation failed"})
+		return
+	}
 	newRefresh := generateToken()
 	store.refreshTokens[newRefresh] = userID
 
@@ -373,9 +437,9 @@ func main() {
 	// Seed demo users
 	store.mu.Lock()
 	for i, u := range []struct{ id, email, name, tier string }{
-		{"usr_demo001", "alice@example.com", "Alice Johnson", "pro"},
+		{"usr_demo001", "alice@example.com", "Alice Johnson", "enterprise"},
 		{"usr_demo002", "bob@example.com", "Bob Smith", "free"},
-		{"usr_demo003", "carol@example.com", "Carol Williams", "enterprise"},
+		{"usr_demo003", "carol@example.com", "Carol Williams", "pro"},
 	} {
 		user := &User{
 			ID:    u.id,
@@ -402,7 +466,7 @@ func main() {
 	mux.HandleFunc("/", router)
 
 	log.Printf("User Service running on port %s", port)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	if err := http.ListenAndServe(":"+port, validateServiceToken(mux)); err != nil {
 		log.Fatal(err)
 	}
 }

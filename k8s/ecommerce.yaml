@@ -31,6 +31,10 @@ spec:
               value: "3003"
             - name: IDENTITY_API_URL
               value: "https://jsonplaceholder.typicode.com/users"
+            - name: JWT_SECRET
+              value: "speedscale-demo-jwt-secret-32chars"
+            - name: SERVICE_API_KEY
+              value: "svc-internal-ecommerce-2026"
 ---
 apiVersion: v1
 kind: Service
@@ -76,6 +80,8 @@ spec:
               value: "3002"
             - name: CURRENCY_API_URL
               value: "https://open.er-api.com/v6/latest/USD"
+            - name: SERVICE_API_KEY
+              value: "svc-internal-ecommerce-2026"
 ---
 apiVersion: v1
 kind: Service
@@ -127,6 +133,8 @@ spec:
               value: "https://httpbin.org/post"
             - name: SHIPPING_API_URL
               value: "https://api.open-meteo.com/v1/forecast"
+            - name: SERVICE_API_KEY
+              value: "svc-internal-ecommerce-2026"
 ---
 apiVersion: v1
 kind: Service
@@ -176,6 +184,10 @@ spec:
               value: "http://product-service:3002"
             - name: USER_SERVICE_URL
               value: "http://user-service:3003"
+            - name: JWT_SECRET
+              value: "speedscale-demo-jwt-secret-32chars"
+            - name: SERVICE_API_KEY
+              value: "svc-internal-ecommerce-2026"
 ---
 apiVersion: v1
 kind: Service

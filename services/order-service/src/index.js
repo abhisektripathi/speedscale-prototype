@@ -9,6 +9,7 @@ app.use(express.json());
 const PORT = process.env.PORT || 3001;
 const PRODUCT_SERVICE_URL = process.env.PRODUCT_SERVICE_URL || 'http://localhost:3002';
 const USER_SERVICE_URL = process.env.USER_SERVICE_URL || 'http://localhost:3003';
+const SERVICE_API_KEY = process.env.SERVICE_API_KEY || 'svc-internal-ecommerce-2026';
 const PAYMENT_API_URL = process.env.PAYMENT_API_URL || 'https://httpbin.org/post';
 const SHIPPING_API_URL = process.env.SHIPPING_API_URL || 'https://api.open-meteo.com/v1/forecast';
 
@@ -16,7 +17,11 @@ const SHIPPING_API_URL = process.env.SHIPPING_API_URL || 'https://api.open-meteo
 const orders = new Map();
 
 // Internal client: direct, no proxy (inter-service calls)
-const internalClient = axios.create({ timeout: 10000, proxy: false });
+const internalClient = axios.create({
+  timeout: 10000,
+  proxy: false,
+  headers: { 'X-Service-Token': SERVICE_API_KEY },
+});
 
 // External client: routes through Speedscale goproxy if configured
 const externalClientConfig = { timeout: 10000, proxy: false };
@@ -26,6 +31,15 @@ if (process.env.SPEEDSCALE_PROXY) {
   externalClientConfig.httpsAgent = agent;
 }
 const externalClient = axios.create(externalClientConfig);
+
+// Service token auth — exempts /health (called directly by healthchecks)
+app.use((req, res, next) => {
+  if (req.path === '/health') return next();
+  if (req.headers['x-service-token'] !== SERVICE_API_KEY) {
+    return res.status(401).json({ error: 'Invalid service token' });
+  }
+  next();
+});
 
 // Health check
 app.get('/health', (req, res) => {

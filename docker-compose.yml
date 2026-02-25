@@ -12,6 +12,8 @@ services:
       - ORDER_SERVICE_URL=http://order-service:3001
       - PRODUCT_SERVICE_URL=http://product-service:3002
       - USER_SERVICE_URL=http://user-service:3003
+      - JWT_SECRET=speedscale-demo-jwt-secret-32chars
+      - SERVICE_API_KEY=svc-internal-ecommerce-2026
     depends_on:
       - order-service
       - product-service
@@ -36,6 +38,7 @@ services:
       - PAYMENT_API_URL=https://httpbin.org/post
       # External "shipping API"
       - SHIPPING_API_URL=https://api.open-meteo.com/v1/forecast
+      - SERVICE_API_KEY=svc-internal-ecommerce-2026
     networks:
       - ecommerce
     healthcheck:
@@ -52,6 +55,7 @@ services:
       - PORT=3002
       # External "currency/pricing API"
       - CURRENCY_API_URL=https://open.er-api.com/v6/latest/USD
+      - SERVICE_API_KEY=svc-internal-ecommerce-2026
     networks:
       - ecommerce
     healthcheck:
@@ -68,6 +72,8 @@ services:
       - PORT=3003
       # External "identity/enrichment API"
       - IDENTITY_API_URL=https://jsonplaceholder.typicode.com/users
+      - JWT_SECRET=speedscale-demo-jwt-secret-32chars
+      - SERVICE_API_KEY=svc-internal-ecommerce-2026
     networks:
       - ecommerce
     healthcheck:
